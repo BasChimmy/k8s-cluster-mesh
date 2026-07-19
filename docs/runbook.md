@@ -103,9 +103,67 @@ kubectl --context=$DB_PROFILE -n database-customer-1 exec deploy/mariadb -- \
 Expected: prints `customer-1`. Repeat for `database-customer-2` → `customer-2`.
 
 ## 5. Deploy the Submariner broker (db cluster)
+
+The broker is co-located on the db cluster. It only stores mesh metadata.
+
+```bash
+subctl deploy-broker --context=$DB_PROFILE
+```
+
+**Verify:**
+```bash
+kubectl --context=$DB_PROFILE get ns broker-submariner
+ls -1 broker-info.subm
+```
+Expected: namespace `broker-submariner` exists; `broker-info.subm` written to
+the repo root.
+
 ## 6. Join the db cluster
+
+```bash
+subctl join broker-info.subm \
+  --context=$DB_PROFILE \
+  --clusterid db \
+  --clustercidr 10.20.0.0/16 \
+  --servicecidr 10.120.0.0/16 \
+  --natt=false
+```
+
+**Verify:**
+```bash
+kubectl --context=$DB_PROFILE -n submariner-operator get pods
+```
+Expected: `submariner-gateway`, `submariner-routeagent`, and
+`submariner-lighthouse-*` pods are `Running`.
+
 ## 7. Join the apps cluster
+
+```bash
+subctl join broker-info.subm \
+  --context=$APPS_PROFILE \
+  --clusterid apps \
+  --clustercidr 10.10.0.0/16 \
+  --servicecidr 10.110.0.0/16 \
+  --natt=false
+```
+
+**Verify:**
+```bash
+kubectl --context=$APPS_PROFILE -n submariner-operator get pods
+```
+Expected: gateway, routeagent, and lighthouse pods are `Running`.
+
 ## 8. Verify the mesh
+
+```bash
+subctl show all --context=$APPS_PROFILE
+subctl show connections --context=$APPS_PROFILE
+```
+
+**Verify:** `subctl show connections` lists the `db` cluster endpoint with
+status `connected`. Optionally run `subctl verify --context=$APPS_PROFILE \
+--tocontext=$DB_PROFILE --only connectivity --verbose` and confirm it passes.
+
 ## 9. Export the MariaDB services
 ## 10. Deploy the mysql-client apps
 ## 11. Verify cross-cluster queries
