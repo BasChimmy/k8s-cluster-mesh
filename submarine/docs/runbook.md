@@ -12,7 +12,18 @@ export SUBMARINER_VERSION=0.17.0
 export APPS_PROFILE=apps
 export DB_PROFILE=db
 export DOCKER_NET=submariner-poc
+# Shared docker network subnet + one static IP per cluster (must be free on your
+# host and must NOT overlap the pod/service CIDRs below). These node IPs become
+# the Submariner gateway endpoints.
+export NET_SUBNET=192.168.100.0/24
+export NET_GATEWAY=192.168.100.1
+export APPS_STATIC_IP=192.168.100.10
+export DB_STATIC_IP=192.168.100.20
 ```
+
+> If `192.168.100.0/24` is already used on your host, pick another free private
+> /24 (check with `docker network ls` + `docker network inspect`) and adjust the
+> four variables above accordingly.
 
 ## 0. Prerequisites
 
@@ -38,17 +49,22 @@ subctl version
 | apps    | `10.10.0.0/16` | `10.110.0.0/16` |
 | db      | `10.20.0.0/16` | `10.120.0.0/16` |
 
-Create the shared docker network both clusters will attach to:
+Create the shared docker network both clusters will attach to. It **must** be
+created with an explicit `--subnet` — minikube can only pin a static IP
+(`--static-ip`, used in the next steps) on a network that has a user-configured
+subnet. A bare `docker network create $DOCKER_NET` gets an auto-assigned subnet
+and fails later with `user specified IP address is supported only when
+connecting to networks with user configured subnets`.
 
 ```bash
-docker network create $DOCKER_NET || true
+docker network create $DOCKER_NET --subnet=$NET_SUBNET --gateway=$NET_GATEWAY
 ```
 
 **Verify:**
 ```bash
-docker network inspect $DOCKER_NET -f '{{.Name}}'
+docker network inspect $DOCKER_NET -f '{{range .IPAM.Config}}{{.Subnet}} gw={{.Gateway}}{{end}}'
 ```
-Expected: prints `submariner-poc`.
+Expected: prints `192.168.100.0/24 gw=192.168.100.1`.
 
 ## 2. Create the apps cluster
 
@@ -56,6 +72,7 @@ Expected: prints `submariner-poc`.
 minikube start -p $APPS_PROFILE \
   --driver=docker \
   --network=$DOCKER_NET \
+  --static-ip=$APPS_STATIC_IP \
   --cni=calico \
   --service-cluster-ip-range=10.110.0.0/16 \
   --extra-config=kubeadm.pod-network-cidr=10.10.0.0/16
@@ -65,6 +82,10 @@ minikube start -p $APPS_PROFILE \
 ```bash
 kubectl --context=$APPS_PROFILE get nodes -o wide
 kubectl --context=$APPS_PROFILE cluster-info dump | grep -m1 -- --cluster-cidr
+# Wait for Calico to finish initializing — the IPPool is only created once
+# calico-kube-controllers is Ready (takes ~1-2 min after the node goes Ready).
+kubectl --context=$APPS_PROFILE -n kube-system wait --for=condition=Ready \
+  pod -l k8s-app=calico-kube-controllers --timeout=240s
 # Confirm Calico actually allocated the intended pod CIDR (not its 10.244.0.0/16 default)
 kubectl --context=$APPS_PROFILE get ippool default-ipv4-ippool -o jsonpath='{.spec.cidr}{"\n"}'
 ```
@@ -81,6 +102,7 @@ installation to use the intended CIDR before continuing.
 minikube start -p $DB_PROFILE \
   --driver=docker \
   --network=$DOCKER_NET \
+  --static-ip=$DB_STATIC_IP \
   --cni=calico \
   --service-cluster-ip-range=10.120.0.0/16 \
   --extra-config=kubeadm.pod-network-cidr=10.20.0.0/16
@@ -90,6 +112,9 @@ minikube start -p $DB_PROFILE \
 ```bash
 kubectl --context=$DB_PROFILE get nodes -o wide
 docker network inspect $DOCKER_NET -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+# Wait for Calico to finish initializing before checking the IPPool.
+kubectl --context=$DB_PROFILE -n kube-system wait --for=condition=Ready \
+  pod -l k8s-app=calico-kube-controllers --timeout=240s
 # Confirm Calico actually allocated the intended pod CIDR (not its 10.244.0.0/16 default)
 kubectl --context=$DB_PROFILE get ippool default-ipv4-ippool -o jsonpath='{.spec.cidr}{"\n"}'
 ```
