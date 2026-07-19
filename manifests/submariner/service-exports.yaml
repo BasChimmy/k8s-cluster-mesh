@@ -1,0 +1,11 @@
+apiVersion: multicluster.x-k8s.io/v1alpha1
+kind: ServiceExport
+metadata:
+  name: mariadb
+  namespace: database-customer-1
+---
+apiVersion: multicluster.x-k8s.io/v1alpha1
+kind: ServiceExport
+metadata:
+  name: mariadb
+  namespace: database-customer-2

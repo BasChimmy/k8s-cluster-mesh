@@ -165,7 +165,48 @@ status `connected`. Optionally run `subctl verify --context=$APPS_PROFILE \
 --tocontext=$DB_PROFILE --only connectivity --verbose` and confirm it passes.
 
 ## 9. Export the MariaDB services
+
+Apply the ServiceExports on the db cluster (equivalent to
+`subctl export service`):
+
+```bash
+kubectl --context=$DB_PROFILE apply -f manifests/submariner/service-exports.yaml
+```
+
+**Verify:**
+```bash
+kubectl --context=$DB_PROFILE -n database-customer-1 get serviceexport mariadb \
+  -o jsonpath='{.status.conditions[?(@.type=="Valid")].status}{"\n"}'
+kubectl --context=$APPS_PROFILE -n database-customer-1 get serviceimport 2>/dev/null || \
+  kubectl --context=$APPS_PROFILE get serviceimport -A
+```
+Expected: ServiceExport condition `Valid` is `True`; a matching `ServiceImport`
+appears in the apps cluster.
+
 ## 10. Deploy the mysql-client apps
+
+```bash
+kubectl --context=$APPS_PROFILE apply -f manifests/apps/mysql-client-customer-1.yaml
+kubectl --context=$APPS_PROFILE apply -f manifests/apps/mysql-client-customer-2.yaml
+kubectl --context=$APPS_PROFILE -n customer-apps-1 rollout status deploy/mysql-client
+kubectl --context=$APPS_PROFILE -n customer-apps-2 rollout status deploy/mysql-client
+```
+
+**Verify:** both deployments report `successfully rolled out`.
+
 ## 11. Verify cross-cluster queries
+
+```bash
+kubectl --context=$APPS_PROFILE -n customer-apps-1 logs deploy/mysql-client --tail=6
+kubectl --context=$APPS_PROFILE -n customer-apps-2 logs deploy/mysql-client --tail=6
+```
+
+**Verify:**
+- customer-apps-1 logs show `customer-1` and `OK`.
+- customer-apps-2 logs show `customer-2` and `OK`.
+
+This proves the app in the apps cluster reached MariaDB in the db cluster across
+the Submariner mesh, with tenant isolation intact.
+
 ## 12. Troubleshooting
 ## 13. Teardown
