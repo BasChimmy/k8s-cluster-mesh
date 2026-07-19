@@ -31,8 +31,61 @@ subctl version
 `subctl version` reports `v0.17.0`.
 
 ## 1. CIDR / network plan
+
+| Cluster | Pod CIDR | Service CIDR |
+|---------|--------------|----------------|
+| apps    | `10.10.0.0/16` | `10.110.0.0/16` |
+| db      | `10.20.0.0/16` | `10.120.0.0/16` |
+
+Create the shared docker network both clusters will attach to:
+
+```bash
+docker network create $DOCKER_NET || true
+```
+
+**Verify:**
+```bash
+docker network inspect $DOCKER_NET -f '{{.Name}}'
+```
+Expected: prints `submariner-poc`.
+
 ## 2. Create the apps cluster
+
+```bash
+minikube start -p $APPS_PROFILE \
+  --driver=docker \
+  --network=$DOCKER_NET \
+  --cni=calico \
+  --service-cluster-ip-range=10.110.0.0/16 \
+  --extra-config=kubeadm.pod-network-cidr=10.10.0.0/16
+```
+
+**Verify:**
+```bash
+kubectl --context=$APPS_PROFILE get nodes -o wide
+kubectl --context=$APPS_PROFILE cluster-info dump | grep -m1 -- --cluster-cidr
+```
+Expected: node is `Ready`; the cluster-cidr shows `10.10.0.0/16`.
+
 ## 3. Create the db cluster
+
+```bash
+minikube start -p $DB_PROFILE \
+  --driver=docker \
+  --network=$DOCKER_NET \
+  --cni=calico \
+  --service-cluster-ip-range=10.120.0.0/16 \
+  --extra-config=kubeadm.pod-network-cidr=10.20.0.0/16
+```
+
+**Verify:**
+```bash
+kubectl --context=$DB_PROFILE get nodes -o wide
+docker network inspect $DOCKER_NET -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+```
+Expected: db node is `Ready`; both `apps` and `db` node containers appear on
+`submariner-poc` with IPs in the same subnet (mutually routable).
+
 ## 4. Deploy MariaDB (both tenants)
 ## 5. Deploy the Submariner broker (db cluster)
 ## 6. Join the db cluster
