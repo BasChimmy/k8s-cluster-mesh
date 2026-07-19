@@ -1,8 +1,9 @@
 # Submariner Cluster-Mesh POC — Runbook
 
 A step-by-step guide to connect apps in one minikube cluster to MariaDB in
-another, using Submariner. Run every command from the repo root. Each step ends
-with a **Verify** block — do not proceed until it passes.
+another, using Submariner. Run every command from the `submarine/` directory
+(the root of this POC). Each step ends with a **Verify** block — do not proceed
+until it passes.
 
 Pinned versions used throughout:
 
@@ -130,7 +131,7 @@ kubectl --context=$DB_PROFILE get ns broker-submariner
 ls -1 broker-info.subm
 ```
 Expected: namespace `broker-submariner` exists; `broker-info.subm` written to
-the repo root.
+the `submarine/` directory.
 
 ## 6. Join the db cluster
 
