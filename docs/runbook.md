@@ -209,4 +209,41 @@ This proves the app in the apps cluster reached MariaDB in the db cluster across
 the Submariner mesh, with tenant isolation intact.
 
 ## 12. Troubleshooting
+
+**Gateway shows `connecting`/`error` (section 8):**
+- Confirm both node containers are on `submariner-poc` and can ping each other:
+  `docker exec ${APPS_PROFILE} ping -c1 <db-node-ip>`.
+- Check gateway logs: `kubectl --context=$APPS_PROFILE -n submariner-operator \
+  logs ds/submariner-gateway`.
+
+**CIDR overlap error during `subctl join`:**
+- Re-check applied CIDRs: `kubectl --context=<ctx> cluster-info dump | grep cidr`.
+- If minikube ignored the pod-network-cidr flag, recreate the cluster with the
+  correct value; CIDRs must match the table in section 1 and the `--clustercidr`
+  / `--servicecidr` join flags.
+
+**`*.clusterset.local` does not resolve (section 11):**
+- Confirm ServiceImport exists in the apps cluster (section 9).
+- Check lighthouse-coredns: `kubectl --context=$APPS_PROFILE -n submariner-operator \
+  get pods | grep lighthouse`.
+- Test resolution from a client pod:
+  `kubectl --context=$APPS_PROFILE -n customer-apps-1 exec deploy/mysql-client -- \
+  nslookup mariadb.database-customer-1.svc.clusterset.local`.
+
+**MariaDB not ready:** `kubectl --context=$DB_PROFILE -n database-customer-1 \
+logs deploy/mariadb`.
+
 ## 13. Teardown
+
+```bash
+minikube delete -p $APPS_PROFILE
+minikube delete -p $DB_PROFILE
+docker network rm $DOCKER_NET || true
+rm -f broker-info.subm
+```
+
+**Verify:**
+```bash
+minikube profile list 2>/dev/null | grep -E 'apps|db' || echo "clusters gone"
+```
+Expected: prints `clusters gone`.
