@@ -64,8 +64,15 @@ minikube start -p $APPS_PROFILE \
 ```bash
 kubectl --context=$APPS_PROFILE get nodes -o wide
 kubectl --context=$APPS_PROFILE cluster-info dump | grep -m1 -- --cluster-cidr
+# Confirm Calico actually allocated the intended pod CIDR (not its 10.244.0.0/16 default)
+kubectl --context=$APPS_PROFILE get ippool default-ipv4-ippool -o jsonpath='{.spec.cidr}{"\n"}'
 ```
-Expected: node is `Ready`; the cluster-cidr shows `10.10.0.0/16`.
+Expected: node is `Ready`; the cluster-cidr shows `10.10.0.0/16`; the ippool
+command prints `10.10.0.0/16`. If this shows `10.244.0.0/16` (Calico's
+default), the pod-network-cidr flag was not honored — the clusters would
+overlap and Submariner would misroute. Delete this profile
+(`minikube delete -p $APPS_PROFILE`) and recreate after patching the Calico
+installation to use the intended CIDR before continuing.
 
 ## 3. Create the db cluster
 
@@ -82,9 +89,16 @@ minikube start -p $DB_PROFILE \
 ```bash
 kubectl --context=$DB_PROFILE get nodes -o wide
 docker network inspect $DOCKER_NET -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+# Confirm Calico actually allocated the intended pod CIDR (not its 10.244.0.0/16 default)
+kubectl --context=$DB_PROFILE get ippool default-ipv4-ippool -o jsonpath='{.spec.cidr}{"\n"}'
 ```
 Expected: db node is `Ready`; both `apps` and `db` node containers appear on
-`submariner-poc` with IPs in the same subnet (mutually routable).
+`submariner-poc` with IPs in the same subnet (mutually routable); the ippool
+command prints `10.20.0.0/16`. If this shows `10.244.0.0/16` (Calico's
+default), the pod-network-cidr flag was not honored — the clusters would
+overlap and Submariner would misroute. Delete this profile
+(`minikube delete -p $DB_PROFILE`) and recreate after patching the Calico
+installation to use the intended CIDR before continuing.
 
 ## 4. Deploy MariaDB (both tenants)
 
@@ -120,6 +134,10 @@ the repo root.
 
 ## 6. Join the db cluster
 
+`subctl join` auto-labels the single node as the Submariner gateway
+(`submariner.io/gateway=true`) when no node is labeled; on multi-node clusters
+label it explicitly first.
+
 ```bash
 subctl join broker-info.subm \
   --context=$DB_PROFILE \
@@ -137,6 +155,10 @@ Expected: `submariner-gateway`, `submariner-routeagent`, and
 `submariner-lighthouse-*` pods are `Running`.
 
 ## 7. Join the apps cluster
+
+`subctl join` auto-labels the single node as the Submariner gateway
+(`submariner.io/gateway=true`) when no node is labeled; on multi-node clusters
+label it explicitly first.
 
 ```bash
 subctl join broker-info.subm \

@@ -27,7 +27,7 @@ spec:
             - |
               while true; do
                 echo "[$(date)] querying $DB_HOST";
-                mysql -h "$DB_HOST" -uappuser -papppass appdb \
+                mariadb -h "$DB_HOST" -uappuser -papppass appdb \
                   -e "SELECT name FROM tenant_info;" \
                   && echo "OK" || echo "FAIL";
                 sleep 10;
