@@ -87,6 +87,21 @@ Expected: db node is `Ready`; both `apps` and `db` node containers appear on
 `submariner-poc` with IPs in the same subnet (mutually routable).
 
 ## 4. Deploy MariaDB (both tenants)
+
+```bash
+kubectl --context=$DB_PROFILE apply -f manifests/db/mariadb-customer-1.yaml
+kubectl --context=$DB_PROFILE apply -f manifests/db/mariadb-customer-2.yaml
+kubectl --context=$DB_PROFILE -n database-customer-1 rollout status deploy/mariadb
+kubectl --context=$DB_PROFILE -n database-customer-2 rollout status deploy/mariadb
+```
+
+**Verify:**
+```bash
+kubectl --context=$DB_PROFILE -n database-customer-1 exec deploy/mariadb -- \
+  mysql -uappuser -papppass appdb -e "SELECT name FROM tenant_info;"
+```
+Expected: prints `customer-1`. Repeat for `database-customer-2` → `customer-2`.
+
 ## 5. Deploy the Submariner broker (db cluster)
 ## 6. Join the db cluster
 ## 7. Join the apps cluster
