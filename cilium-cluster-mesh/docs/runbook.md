@@ -178,5 +178,54 @@ shows baseline and mesh `DB query` lines. Results saved under `results/`.
   p95 is reported alongside avg, but numbers vary with host load. Re-run a few
   times.
 ## 11. Makefile shortcuts
+
+Instead of running sections 1–9 by hand:
+
+```bash
+make up        # network -> clusters -> cilium -> mesh -> workloads
+make test      # assert mesh connected + cross-cluster query returns customer-1
+make bench     # baseline vs mesh latency + delta
+make teardown  # delete both clusters and the docker network
+```
+`make help` lists targets. Sub-targets: `network clusters cilium mesh workloads`.
+
 ## 12. Troubleshooting
+
+**Nodes stay `NotReady` after section 2:** expected — there is no CNI until
+Cilium is installed (section 3).
+
+**`cilium clustermesh status` not connected / TLS errors to the apiserver:**
+- The peer reaches clustermesh-apiserver at the **node IP**; confirm the node IP
+  is in the apiserver cert SANs (`clustermesh.apiserver.tls.server.extraIpAddresses`
+  in `scripts/install-cilium.sh`).
+- **(macOS)** If the `cilium clustermesh connect` handshake cannot reach the node
+  IP from the host, run the CLI inside the docker network: copy the `cilium`
+  binary + a kubeconfig that points at the node IPs into a container attached to
+  `cilium-poc` and run `connect` there — the same pattern `../submarine/` used
+  for `subctl` (see `../submarine/scripts/deploy-mesh.sh`).
+- Check agents: `kubectl --context=$APPS_PROFILE -n kube-system logs ds/cilium -c cilium-agent | grep -i clustermesh`.
+
+**`mariadb.database-customer-1.svc.cluster.local` does not resolve / query FAILs:**
+- The `database-customer-1` namespace and the global `mariadb` Service must exist
+  on **both** clusters (sections 5 and 6).
+- Confirm the annotation on both: `kubectl --context=<ctx> -n database-customer-1
+  get svc mariadb -o jsonpath='{.metadata.annotations}'` includes
+  `service.cilium.io/global:true`.
+- Check global endpoints: `cilium clustermesh status --context=$APPS_PROFILE`.
+
+**Pod CIDR wrong / pods not getting IPs:** confirm
+`kubectl --context=<ctx> get ciliumnode -o jsonpath='{.items[0].spec.ipam.podCIDRs}'`
+matches the intended CIDR (section 3).
+
 ## 13. Teardown
+
+```bash
+minikube delete -p $APPS_PROFILE
+minikube delete -p $DB_PROFILE
+docker network rm $DOCKER_NET || true
+```
+**Verify:**
+```bash
+minikube profile list 2>/dev/null | grep -E 'cil-apps|cil-db' || echo "clusters gone"
+```
+Expected: prints `clusters gone`.
