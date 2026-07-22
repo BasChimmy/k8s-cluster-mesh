@@ -4,7 +4,7 @@ set -euo pipefail
 : "${APPS_PROFILE:=cil-apps}"; : "${DB_PROFILE:=cil-db}"
 
 echo "==> [test] cluster mesh status"
-if cilium clustermesh status --context "$APPS_PROFILE" 2>/dev/null | grep -qE 'Cluster Connections: [1-9]'; then
+if cilium clustermesh status --context "$APPS_PROFILE" 2>/dev/null | grep -qE '[1-9][0-9]*/[0-9]+ connected'; then
   echo "    mesh: connected"
 else
   echo "    FAIL: mesh not connected"; exit 1

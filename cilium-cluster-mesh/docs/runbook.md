@@ -24,8 +24,18 @@ minikube version
 kubectl version --client
 docker version --format '{{.Server.Version}}'
 helm version --short
-cilium version --client   # cilium CLI; install from https://github.com/cilium/cilium-cli
+cilium version --client   # cilium CLI (see below to install)
 ```
+
+If the `cilium` CLI is missing, install it (macOS/arm64 shown):
+
+```bash
+CILIUM_CLI_VERSION=$(curl -sL https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
+curl -sL -o /tmp/cilium-cli.tar.gz \
+  "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-darwin-arm64.tar.gz"
+tar xzf /tmp/cilium-cli.tar.gz -C ~/.local/bin && chmod +x ~/.local/bin/cilium
+```
+
 **Verify:** every command prints a version with no error.
 
 ## 1. Create the docker network
@@ -72,6 +82,19 @@ Installs Cilium on both clusters with cluster-mesh-ready values (cluster
 id/name, cluster-pool IPAM with the pod CIDR, clustermesh-apiserver as NodePort,
 and the node IP added to the apiserver TLS SANs). kube-proxy is kept.
 
+The script does two extra things that are **required** for the mesh to work
+(learned the hard way — see section 12):
+
+- **Shared CA:** it installs `cil-apps` first, extracts its generated
+  `cilium-ca`, and installs `cil-db` with that *same* CA. Cluster Mesh requires
+  all clusters to share one Cilium CA; otherwise `connect` fails with a CA
+  mismatch and `--allow-mismatching-ca` does not help (KVStoreMesh, the 1.16
+  default, still rejects it).
+- **coredns restart:** minikube's `--cni=false` kicbase ships an
+  `87-podman-bridge` CNI, so pods created before Cilium (like coredns) get a
+  non-Cilium IP. The script restarts coredns after Cilium is up so DNS lives on
+  the Cilium datapath.
+
 ```bash
 ./scripts/install-cilium.sh
 ```
@@ -83,16 +106,24 @@ kubectl --context=$DB_PROFILE   get nodes            # Ready
 # pod CIDR actually used by Cilium:
 kubectl --context=$APPS_PROFILE get ciliumnode -o jsonpath='{.items[0].spec.ipam.podCIDRs}{"\n"}'
 kubectl --context=$DB_PROFILE   get ciliumnode -o jsonpath='{.items[0].spec.ipam.podCIDRs}{"\n"}'
+# both clusters share one CA (md5 must match):
+kubectl --context=$APPS_PROFILE -n kube-system get secret cilium-ca -o jsonpath='{.data.ca\.crt}' | md5
+kubectl --context=$DB_PROFILE   -n kube-system get secret cilium-ca -o jsonpath='{.data.ca\.crt}' | md5
 ```
 Expected: both nodes `Ready`; apps CiliumNode podCIDR `["10.10.0.0/..."]`, db
-`["10.20.0.0/..."]`.
+`["10.20.0.0/..."]`; the two `cilium-ca` md5 sums are identical.
 
 ## 4. Connect the cluster mesh
 
-`cilium clustermesh enable` finishes wiring the clustermesh-apiserver (NodePort)
-and `cilium clustermesh connect` exchanges the CA/certs and writes the peer
-config secret in each cluster. The peer's Cilium agents then reach the remote
-clustermesh-apiserver at the **node IP** over `cilium-poc`.
+`cilium clustermesh connect` exchanges access info and writes the peer config
+secret in each cluster. The peer's Cilium agents/KVStoreMesh then reach the
+remote clustermesh-apiserver at the **node IP** over `cilium-poc`.
+
+Note: the script does **not** run `cilium clustermesh enable` — the Helm install
+already deployed the clustermesh-apiserver (`clustermesh.useAPIServer=true`), and
+running the CLI `enable` on top re-triggers a Helm upgrade whose cert-gen hook
+can time out. It just waits for the apiserver and connects. Because both clusters
+share one CA (section 3), `connect` needs no `--allow-mismatching-ca`.
 
 ```bash
 ./scripts/connect-mesh.sh
@@ -102,7 +133,16 @@ clustermesh-apiserver at the **node IP** over `cilium-poc`.
 ```bash
 cilium clustermesh status --context=$APPS_PROFILE
 ```
-Expected: `Cluster Connections: 1/1` with `cil-db` listed and `reachable`.
+Expected: `cil-db: 1/1 configured, 1/1 connected` and
+`All 1 nodes are connected to all clusters`.
+
+> macOS / Docker Desktop note: the `connect` handshake mostly uses the k8s API
+> (host-reachable). If it fails reaching the clustermesh-apiserver at the node IP
+> (the host cannot route to container IPs), run the `cilium` CLI from inside a
+> container attached to the `cilium-poc` docker network (copy the linux `cilium`
+> binary + a kubeconfig whose server points at the node IP into the container,
+> then run `cilium clustermesh connect` there) — the same approach used for
+> `subctl` in the Submariner POC (see section 12).
 
 > macOS / Docker Desktop note: the `connect` handshake mostly uses the k8s API
 > (host-reachable). If it fails reaching the clustermesh-apiserver at the node IP
@@ -193,19 +233,42 @@ make teardown  # delete both clusters and the docker network
 
 ## 12. Troubleshooting
 
-**Cross-cluster query FAILS / connection refused (most likely first failure):**
-This POC keeps kube-proxy (no kubeProxyReplacement) for an honest baseline. The
-apps-side `mariadb` Service is a ClusterIP with NO local endpoints, so reaching
-the remote MariaDB requires Cilium's eBPF datapath to own pod->ClusterIP load
-balancing. If kube-proxy (iptables) handles it instead, a ClusterIP with no
-local endpoints is rejected and the query fails. Remedy: reinstall Cilium with
-kube-proxy replacement enabled -- in scripts/install-cilium.sh add
+**`cilium clustermesh connect` fails: "Cilium CA certificates do not match":**
+This is the failure to expect if the clusters were installed with independent
+CAs. Cluster Mesh requires a **shared Cilium CA**. `install-cilium.sh` handles
+this (installs cil-apps, then installs cil-db with cil-apps's `cilium-ca`). Do
+NOT rely on `--allow-mismatching-ca`: with KVStoreMesh (Cilium 1.16 default) the
+remote CA is still not trusted and KVStoreMesh stays `0/1 connected` with
+`x509: certificate signed by unknown authority`. To confirm a shared CA, the two
+`cilium-ca` `ca.crt` md5 sums (section 3 Verify) must be identical. To diagnose
+a stuck connection: `kubectl exec -n kube-system <clustermesh-apiserver-pod> -c
+kvstoremesh -- /usr/bin/clustermesh-apiserver kvstoremesh-dbg troubleshoot cil-db`.
+
+**`cilium clustermesh enable` times out ("post-upgrade hooks failed ... Job in
+progress"):** the Helm install already deploys clustermesh-apiserver
+(`clustermesh.useAPIServer=true`), so running the CLI `enable` on top is
+redundant and its cert-gen hook can time out. `connect-mesh.sh` skips `enable`
+and only runs `connect` — do the same if driving it by hand.
+
+**Cross-cluster query FAILS / connection refused:** In our testing with
+kube-proxy kept, Cilium 1.16 routed the global service to the remote backend
+correctly, so this did not occur. But if you hit connection-refused on a
+no-local-endpoint global ClusterIP, the likely cause is kube-proxy (iptables)
+handling the ClusterIP instead of Cilium. Remedy: reinstall Cilium with
+kube-proxy replacement — in `scripts/install-cilium.sh` add
 `--set kubeProxyReplacement=true --set k8sServiceHost=<node-ip> --set k8sServicePort=8443`
 (node IP = 192.168.101.10 for cil-apps, .20 for cil-db), then re-run
 `make cilium mesh workloads`. Note the baseline is then also Cilium-LB'd.
 
-**Nodes stay `NotReady` after section 2:** expected — there is no CNI until
-Cilium is installed (section 3).
+**coredns / a pod has a non-Cilium IP (e.g. 10.244.x):** minikube's
+`--cni=false` kicbase still ships an `87-podman-bridge` CNI, so pods created
+before Cilium get a non-Cilium IP. `install-cilium.sh` restarts coredns after
+Cilium is up; restart any other such pod (`kubectl rollout restart`) so it gets
+a `10.10.x`/`10.20.x` IP.
+
+**Nodes show `Ready` right after section 2 (before Cilium):** expected on this
+kicbase — the podman-bridge CNI makes the node Ready even with `--cni=false`.
+Cilium takes over on install (it renames the podman conflist to `.cilium_bak`).
 
 **`cilium clustermesh status` not connected / TLS errors to the apiserver:**
 - The peer reaches clustermesh-apiserver at the **node IP**; confirm the node IP
