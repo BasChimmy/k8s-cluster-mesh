@@ -67,6 +67,26 @@ Expected: both nodes exist and are `NotReady` (no CNI yet — fixed in section 3
 the two node containers appear on `cilium-poc` at `192.168.101.10` and `.20`.
 
 ## 3. Install Cilium (Helm)
+
+Installs Cilium on both clusters with cluster-mesh-ready values (cluster
+id/name, cluster-pool IPAM with the pod CIDR, clustermesh-apiserver as NodePort,
+and the node IP added to the apiserver TLS SANs). kube-proxy is kept.
+
+```bash
+./scripts/install-cilium.sh
+```
+
+**Verify:**
+```bash
+kubectl --context=$APPS_PROFILE get nodes            # Ready
+kubectl --context=$DB_PROFILE   get nodes            # Ready
+# pod CIDR actually used by Cilium:
+kubectl --context=$APPS_PROFILE get ciliumnode -o jsonpath='{.items[0].spec.ipam.podCIDRs}{"\n"}'
+kubectl --context=$DB_PROFILE   get ciliumnode -o jsonpath='{.items[0].spec.ipam.podCIDRs}{"\n"}'
+```
+Expected: both nodes `Ready`; apps CiliumNode podCIDR `["10.10.0.0/..."]`, db
+`["10.20.0.0/..."]`.
+
 ## 4. Connect the cluster mesh
 ## 5. Deploy MariaDB (db) as a global service
 ## 6. Make the service reachable from apps
