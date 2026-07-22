@@ -2,7 +2,7 @@
 
 POC: connect an app in one Kubernetes cluster to MariaDB in another using
 [Cilium Cluster Mesh](https://docs.cilium.io/en/stable/network/clustermesh/),
-and measure the latency the mesh adds. Sibling to `../submarine/` (Submariner).
+and measure the latency the mesh adds (a sibling Submariner POC exists on its own branch).
 
 Run all commands from this directory.
 

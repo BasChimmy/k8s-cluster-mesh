@@ -11,7 +11,7 @@ helm repo update >/dev/null
 install_one() {
   local ctx="$1" name="$2" id="$3" pod_cidr="$4" node_ip="$5"
   echo "==> installing Cilium on $ctx (id=$id, pods=$pod_cidr)"
-  helm install cilium cilium/cilium --version "$CILIUM_VERSION" \
+  helm upgrade --install cilium cilium/cilium --version "$CILIUM_VERSION" \
     --namespace kube-system --kube-context "$ctx" \
     --set cluster.name="$name" --set cluster.id="$id" \
     --set operator.replicas=1 \

@@ -25,4 +25,7 @@ echo ""
 echo "=== SUMMARY ==="
 echo "baseline: $(grep -A1 'DB query' results/latency-baseline.txt | tail -1)"
 echo "mesh:     $(grep -A1 'DB query' results/latency-mesh.txt | tail -1)"
+b=$(grep -A1 'DB query' results/latency-baseline.txt | tail -1 | sed -n 's/.*avg=\([0-9.]*\).*/\1/p' || true)
+m=$(grep -A1 'DB query' results/latency-mesh.txt | tail -1 | sed -n 's/.*avg=\([0-9.]*\).*/\1/p' || true)
+awk -v b="$b" -v m="$m" 'BEGIN{ if (b!="" && m!="") printf "delta (mesh - baseline) avg DB query: %.3f ms\n", m-b; else print "delta: n/a" }'
 echo "(delta = mesh avg - baseline avg; the latency the mesh adds)"

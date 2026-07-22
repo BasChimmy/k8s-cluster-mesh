@@ -944,10 +944,11 @@ Cilium is installed (section 3).
   is in the apiserver cert SANs (`clustermesh.apiserver.tls.server.extraIpAddresses`
   in `scripts/install-cilium.sh`).
 - **(macOS)** If the `cilium clustermesh connect` handshake cannot reach the node
-  IP from the host, run the CLI inside the docker network: copy the `cilium`
-  binary + a kubeconfig that points at the node IPs into a container attached to
-  `cilium-poc` and run `connect` there — the same pattern `../submarine/` used
-  for `subctl` (see `../submarine/scripts/deploy-mesh.sh`).
+  IP from the host, run the `cilium` CLI from inside a container attached to the
+  `cilium-poc` docker network (copy the linux `cilium` binary + a kubeconfig
+  whose server points at the node IP into the container, then run
+  `cilium clustermesh connect` there), the same approach used for `subctl` in
+  the Submariner POC.
 - Check agents: `kubectl --context=$APPS_PROFILE -n kube-system logs ds/cilium -c cilium-agent | grep -i clustermesh`.
 
 **`mariadb.database-customer-1.svc.cluster.local` does not resolve / query FAILs:**

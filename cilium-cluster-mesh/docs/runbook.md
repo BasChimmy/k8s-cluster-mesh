@@ -106,9 +106,11 @@ Expected: `Cluster Connections: 1/1` with `cil-db` listed and `reachable`.
 
 > macOS / Docker Desktop note: the `connect` handshake mostly uses the k8s API
 > (host-reachable). If it fails reaching the clustermesh-apiserver at the node IP
-> (the host cannot route to container IPs), run the `cilium` CLI from inside the
-> docker network — the same pattern the Submariner POC used for `subctl`
-> (see section 12).
+> (the host cannot route to container IPs), run the `cilium` CLI from inside a
+> container attached to the `cilium-poc` docker network (copy the linux `cilium`
+> binary + a kubeconfig whose server points at the node IP into the container,
+> then run `cilium clustermesh connect` there) — the same approach used for
+> `subctl` in the Submariner POC (see section 12).
 
 ## 5. Deploy MariaDB (db) as a global service
 
@@ -191,6 +193,17 @@ make teardown  # delete both clusters and the docker network
 
 ## 12. Troubleshooting
 
+**Cross-cluster query FAILS / connection refused (most likely first failure):**
+This POC keeps kube-proxy (no kubeProxyReplacement) for an honest baseline. The
+apps-side `mariadb` Service is a ClusterIP with NO local endpoints, so reaching
+the remote MariaDB requires Cilium's eBPF datapath to own pod->ClusterIP load
+balancing. If kube-proxy (iptables) handles it instead, a ClusterIP with no
+local endpoints is rejected and the query fails. Remedy: reinstall Cilium with
+kube-proxy replacement enabled -- in scripts/install-cilium.sh add
+`--set kubeProxyReplacement=true --set k8sServiceHost=<node-ip> --set k8sServicePort=8443`
+(node IP = 192.168.101.10 for cil-apps, .20 for cil-db), then re-run
+`make cilium mesh workloads`. Note the baseline is then also Cilium-LB'd.
+
 **Nodes stay `NotReady` after section 2:** expected — there is no CNI until
 Cilium is installed (section 3).
 
@@ -199,10 +212,11 @@ Cilium is installed (section 3).
   is in the apiserver cert SANs (`clustermesh.apiserver.tls.server.extraIpAddresses`
   in `scripts/install-cilium.sh`).
 - **(macOS)** If the `cilium clustermesh connect` handshake cannot reach the node
-  IP from the host, run the CLI inside the docker network: copy the `cilium`
-  binary + a kubeconfig that points at the node IPs into a container attached to
-  `cilium-poc` and run `connect` there — the same pattern `../submarine/` used
-  for `subctl` (see `../submarine/scripts/deploy-mesh.sh`).
+  IP from the host, run the `cilium` CLI from inside a container attached to the
+  `cilium-poc` docker network (copy the linux `cilium` binary + a kubeconfig
+  whose server points at the node IP into the container, then run
+  `cilium clustermesh connect` there), the same approach used for `subctl` in
+  the Submariner POC.
 - Check agents: `kubectl --context=$APPS_PROFILE -n kube-system logs ds/cilium -c cilium-agent | grep -i clustermesh`.
 
 **`mariadb.database-customer-1.svc.cluster.local` does not resolve / query FAILs:**
