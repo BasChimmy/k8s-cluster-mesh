@@ -157,7 +157,26 @@ cluster reached MariaDB in the db cluster across the Cilium mesh via the global
 service. If it shows `FAIL` / name resolution errors, see section 12.
 
 ## 9. Latency benchmark (baseline vs mesh)
+
+Runs the same probe in two places: co-located in the db cluster (baseline) and
+across the mesh from the apps cluster.
+
+```bash
+./scripts/bench.sh 50
+```
+**Verify:** both runs print `TCP-connect` and `DB query` stats; the SUMMARY
+shows baseline and mesh `DB query` lines. Results saved under `results/`.
+
 ## 10. Interpreting results
+
+- **Baseline** = pod → local ClusterIP → local MariaDB (no mesh).
+- **Mesh** = pod → global service → remote cluster → MariaDB.
+- The **delta** (mesh avg − baseline avg) is the latency the Cilium mesh adds:
+  the extra network hop between the two minikube containers plus mesh dataplane
+  overhead.
+- This is indicative, not a rigorous benchmark: a warm-up query is discarded and
+  p95 is reported alongside avg, but numbers vary with host load. Re-run a few
+  times.
 ## 11. Makefile shortcuts
 ## 12. Troubleshooting
 ## 13. Teardown
