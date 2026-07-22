@@ -111,9 +111,51 @@ Expected: `Cluster Connections: 1/1` with `cil-db` listed and `reachable`.
 > (see section 12).
 
 ## 5. Deploy MariaDB (db) as a global service
+
+```bash
+kubectl --context=$DB_PROFILE apply -f manifests/db/mariadb-customer-1.yaml
+kubectl --context=$DB_PROFILE -n database-customer-1 rollout status deploy/mariadb --timeout=180s
+```
+**Verify:**
+```bash
+kubectl --context=$DB_PROFILE -n database-customer-1 exec deploy/mariadb -- \
+  mariadb -uappuser -papppass appdb -N -e "SELECT name FROM tenant_info;"
+```
+Expected: prints `customer-1`.
+
 ## 6. Make the service reachable from apps
+
+Create the same namespace + a global `mariadb` Service on the apps cluster (no
+local backends). Cilium aggregates endpoints cluster-wide, so this name resolves
+to the remote MariaDB.
+
+```bash
+kubectl --context=$APPS_PROFILE apply -f manifests/apps/mariadb-global-service.yaml
+```
+**Verify:**
+```bash
+kubectl --context=$APPS_PROFILE -n database-customer-1 get svc mariadb \
+  -o jsonpath='{.metadata.annotations.service\.cilium\.io/global}{"\n"}'
+```
+Expected: prints `true`.
+
 ## 7. Deploy the mysql-client app
+
+```bash
+kubectl --context=$APPS_PROFILE apply -f manifests/apps/mysql-client-customer-1.yaml
+kubectl --context=$APPS_PROFILE -n customer-apps-1 rollout status deploy/mysql-client --timeout=180s
+```
+**Verify:** the deployment reports `successfully rolled out`.
+
 ## 8. Verify cross-cluster query
+
+```bash
+kubectl --context=$APPS_PROFILE -n customer-apps-1 logs deploy/mysql-client --tail=6
+```
+**Verify:** logs show `customer-1` and `OK`. This proves the app in the apps
+cluster reached MariaDB in the db cluster across the Cilium mesh via the global
+service. If it shows `FAIL` / name resolution errors, see section 12.
+
 ## 9. Latency benchmark (baseline vs mesh)
 ## 10. Interpreting results
 ## 11. Makefile shortcuts
