@@ -31,7 +31,7 @@ install_one() {
     --set clustermesh.useAPIServer=true \
     --set clustermesh.apiserver.service.type=NodePort \
     --set clustermesh.apiserver.tls.server.extraIpAddresses="{$node_ip}" \
-    "${ca_args[@]}"
+    ${ca_args[@]+"${ca_args[@]}"}
 }
 
 # 1) Install cil-apps and wait for its Cilium CA to be generated.
