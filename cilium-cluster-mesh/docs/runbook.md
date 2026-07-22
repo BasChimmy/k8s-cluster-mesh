@@ -88,6 +88,28 @@ Expected: both nodes `Ready`; apps CiliumNode podCIDR `["10.10.0.0/..."]`, db
 `["10.20.0.0/..."]`.
 
 ## 4. Connect the cluster mesh
+
+`cilium clustermesh enable` finishes wiring the clustermesh-apiserver (NodePort)
+and `cilium clustermesh connect` exchanges the CA/certs and writes the peer
+config secret in each cluster. The peer's Cilium agents then reach the remote
+clustermesh-apiserver at the **node IP** over `cilium-poc`.
+
+```bash
+./scripts/connect-mesh.sh
+```
+
+**Verify:**
+```bash
+cilium clustermesh status --context=$APPS_PROFILE
+```
+Expected: `Cluster Connections: 1/1` with `cil-db` listed and `reachable`.
+
+> macOS / Docker Desktop note: the `connect` handshake mostly uses the k8s API
+> (host-reachable). If it fails reaching the clustermesh-apiserver at the node IP
+> (the host cannot route to container IPs), run the `cilium` CLI from inside the
+> docker network — the same pattern the Submariner POC used for `subctl`
+> (see section 12).
+
 ## 5. Deploy MariaDB (db) as a global service
 ## 6. Make the service reachable from apps
 ## 7. Deploy the mysql-client app
