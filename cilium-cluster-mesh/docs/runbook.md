@@ -29,7 +29,43 @@ cilium version --client   # cilium CLI; install from https://github.com/cilium/c
 **Verify:** every command prints a version with no error.
 
 ## 1. Create the docker network
+
+The network **must** have an explicit `--subnet` so minikube can assign
+`--static-ip` (a bare `docker network create` gets an auto-subnet that rejects
+static IPs).
+
+```bash
+docker network inspect $DOCKER_NET >/dev/null 2>&1 || \
+  docker network create $DOCKER_NET --subnet=$NET_SUBNET --gateway=$NET_GATEWAY
+```
+**Verify:**
+```bash
+docker network inspect $DOCKER_NET -f '{{range .IPAM.Config}}{{.Subnet}} gw={{.Gateway}}{{end}}'
+```
+Expected: prints `192.168.101.0/24 gw=192.168.101.1`.
+
 ## 2. Create both clusters (no CNI)
+
+Cilium is the CNI, so start with `--cni=false`. Pod CIDRs are managed by Cilium
+(Task 3), not kubeadm.
+
+```bash
+minikube start -p $APPS_PROFILE --driver=docker --network=$DOCKER_NET \
+  --static-ip=$APPS_STATIC_IP --cni=false \
+  --service-cluster-ip-range=10.110.0.0/16
+minikube start -p $DB_PROFILE --driver=docker --network=$DOCKER_NET \
+  --static-ip=$DB_STATIC_IP --cni=false \
+  --service-cluster-ip-range=10.120.0.0/16
+```
+**Verify:**
+```bash
+kubectl --context=$APPS_PROFILE get nodes
+kubectl --context=$DB_PROFILE get nodes
+docker network inspect $DOCKER_NET -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+```
+Expected: both nodes exist and are `NotReady` (no CNI yet — fixed in section 3);
+the two node containers appear on `cilium-poc` at `192.168.101.10` and `.20`.
+
 ## 3. Install Cilium (Helm)
 ## 4. Connect the cluster mesh
 ## 5. Deploy MariaDB (db) as a global service
