@@ -8,8 +8,8 @@ HOST=mariadb.database-customer-1.svc.cluster.local
 mkdir -p results
 
 # Ensure the ConfigMap exists in each pod's namespace, then the probe pods.
-kubectl --context=$DB_PROFILE   -n database-customer-1 apply -f manifests/probe/latency-probe.yaml
-kubectl --context=$APPS_PROFILE -n customer-apps-1    apply -f manifests/probe/latency-probe.yaml
+kubectl --context=$DB_PROFILE   apply -f manifests/probe/latency-probe-db.yaml
+kubectl --context=$APPS_PROFILE apply -f manifests/probe/latency-probe-apps.yaml
 kubectl --context=$DB_PROFILE   -n database-customer-1 rollout status deploy/probe-baseline --timeout=120s
 kubectl --context=$APPS_PROFILE -n customer-apps-1    rollout status deploy/probe-mesh --timeout=120s
 
