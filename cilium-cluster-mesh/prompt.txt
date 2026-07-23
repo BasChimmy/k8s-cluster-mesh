@@ -1,0 +1,9 @@
+i created new folder "cilium-cluster-mesh"
+
+goal is to poc like submarine scenario to split 
+application cluster and database cluster
+and let them join mesh cluster network
+
+and verify that application pod can reach database cluster
+
+side mission: i want to know latency that increase from using cluster mesh if we can measure
