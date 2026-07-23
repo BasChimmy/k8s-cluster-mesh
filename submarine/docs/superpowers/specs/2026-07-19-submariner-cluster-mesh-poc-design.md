@@ -138,20 +138,26 @@ runbook:
 
 ## Repository layout (proposed)
 
+This POC is self-contained under the `submarine/` root folder (each mesh
+solution gets its own root folder). Run all commands from `submarine/`.
+
 ```
-docs/
-  runbook.md                     # the ordered runbook
-manifests/
-  db/
-    mariadb-customer-1.yaml
-    mariadb-customer-2.yaml
-  apps/
-    mysql-client-customer-1.yaml
-    mysql-client-customer-2.yaml
-  submariner/
-    service-exports.yaml         # optional declarative ServiceExports
-docs/superpowers/specs/
-  2026-07-19-submariner-cluster-mesh-poc-design.md
+submarine/
+  README.md
+  project-requirement.md
+  docs/
+    runbook.md                     # the ordered runbook
+    superpowers/specs/
+      2026-07-19-submariner-cluster-mesh-poc-design.md
+  manifests/
+    db/
+      mariadb-customer-1.yaml
+      mariadb-customer-2.yaml
+    apps/
+      mysql-client-customer-1.yaml
+      mysql-client-customer-2.yaml
+    submariner/
+      service-exports.yaml         # optional declarative ServiceExports
 ```
 
 ## Risks & mitigations

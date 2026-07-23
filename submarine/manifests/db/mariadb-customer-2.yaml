@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: database-customer-2
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mariadb-secret
+  namespace: database-customer-2
+type: Opaque
+stringData:
+  MYSQL_ROOT_PASSWORD: poc-secret-2
+  MYSQL_DATABASE: appdb
+  MYSQL_USER: appuser
+  MYSQL_PASSWORD: apppass
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mariadb-init
+  namespace: database-customer-2
+data:
+  init.sql: |
+    USE appdb;
+    CREATE TABLE IF NOT EXISTS tenant_info (id INT PRIMARY KEY, name VARCHAR(64));
+    INSERT INTO tenant_info (id, name) VALUES (2, 'customer-2')
+      ON DUPLICATE KEY UPDATE name='customer-2';
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mariadb
+  namespace: database-customer-2
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mariadb }
+  template:
+    metadata:
+      labels: { app: mariadb }
+    spec:
+      containers:
+        - name: mariadb
+          image: mariadb:11
+          envFrom:
+            - secretRef: { name: mariadb-secret }
+          ports:
+            - containerPort: 3306
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: init
+          configMap: { name: mariadb-init }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mariadb
+  namespace: database-customer-2
+spec:
+  selector: { app: mariadb }
+  ports:
+    - port: 3306
+      targetPort: 3306
